@@ -1,0 +1,18 @@
+# Data and models are rebuilt from scripts, never committed (CC BY-NC-SA source data)
+data/**
+!data/**/
+!data/**/.gitkeep
+models/*
+!models/.gitkeep
+
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Local
+.env
+.DS_Store
