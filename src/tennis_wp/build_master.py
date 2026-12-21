@@ -24,6 +24,7 @@ CALIB_START, TEST_START = pd.Timestamp("2024-01-01"), pd.Timestamp("2025-01-01")
 MATCH_COLUMNS = [
     "match_id", "date", "tournament", "round", "surface", "best_of", "final_set_code",
     "p1_name", "p2_name", "p1_atp_id", "p2_atp_id", "score", "p1_won", "split",
+    "tourney_id", "match_num",
 ]  # fmt: skip
 
 
@@ -74,6 +75,12 @@ def parse_score(score: str, p1_won: int) -> tuple:
     return tuple(sets if p1_won else [(l, w) for w, l in sets])
 
 
+def best_of_from_score(score: str) -> int:
+    """Sets the winner needed, taken from a finished score. The ATP column has errors."""
+    sets_won = sum(w > l for w, l in parse_score(score, p1_won=1))
+    return 2 * sets_won - 1
+
+
 def keep_verified(matches: pd.DataFrame, points: pd.DataFrame) -> pd.DataFrame:
     """Keep finished matches whose points reproduce the official score exactly."""
     rebuilt = matches["match_id"].map(rebuild_set_scores(points))
@@ -108,6 +115,11 @@ def main() -> None:
 
     joined = join_results(charted, results)
     matches = keep_verified(joined, points)
+    best_of = matches["score"].map(best_of_from_score)
+    print(f"best_of corrected {(best_of != matches['best_of']).sum():>9,}")
+    matches = matches.assign(best_of=best_of.astype("int8"))
+    # One match was charted twice under different dates: keep the first copy.
+    matches = matches.sort_values("match_id").drop_duplicates(["tourney_id", "match_num"])
     matches = matches.assign(split=assign_split(matches["date"]))
     matches = matches.sort_values(["date", "match_id"])[MATCH_COLUMNS]
     points = points[points["match_id"].isin(matches["match_id"])]

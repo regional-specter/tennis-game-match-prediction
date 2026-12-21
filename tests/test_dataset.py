@@ -22,6 +22,7 @@ def points():
 
 def test_keys_are_unique_and_tables_line_up(matches, points):
     assert matches["match_id"].is_unique
+    assert not matches.duplicated(["tourney_id", "match_num"]).any()
     assert not points.duplicated(["match_id", "point_no"]).any()
     assert set(matches["match_id"]) == set(points["match_id"])
 
@@ -60,5 +61,11 @@ def test_splits_do_not_overlap_in_time(matches):
 
 
 def test_size_has_not_drifted(matches, points):
-    assert len(matches) == 7_066
-    assert len(points) == 1_225_414
+    assert len(matches) == 7_065
+    assert len(points) == 1_225_287
+
+
+def test_best_of_fits_the_score(matches, points):
+    assert matches["best_of"].isin([3, 5]).all()
+    needed = points["match_id"].map(matches.set_index("match_id")["best_of"]) // 2 + 1
+    assert (points[["p1_sets", "p2_sets"]].max(axis=1) < needed).all()

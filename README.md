@@ -13,11 +13,31 @@ A model that estimates who will win a tennis match after every point, and explai
 ## Status
 
 - [x] **1. Data:** download, clean, build the master dataset
-- [ ] **2. Baselines:** Elo and a Markov model *(current)*
-- [ ] **3. Model:** features and LightGBM
-- [ ] **4. Explanations:** calibration, SHAP, counterfactuals
+- [x] **2. Baselines:** Elo and a Markov model
+- [x] **3. Model:** features and LightGBM
+- [ ] **4. Explanations:** calibration, SHAP, counterfactuals *(next)*
 - [ ] **5. API:** FastAPI replay endpoint
 - [ ] **6. Demo page**
+
+## Results so far
+
+Measured on 660 matches from 2024, which training never saw. Every match counts equally. The 2025+ test split has not been looked at.
+
+| Model | Log loss | Brier | Accuracy over all points |
+| --- | --- | --- | --- |
+| Elo only | 0.563 | 0.192 | 69.4% |
+| Score only (equal players) | 0.475 | 0.156 | 77.8% |
+| Elo + Markov | 0.401 | 0.130 | 80.6% |
+| Live Markov (adds in-match serve stats) | 0.391 | 0.127 | 81.4% |
+| **LightGBM** | **0.388** | **0.125** | **81.6%** |
+
+| Share of match played | 0% | 10% | 25% | 50% | 75% | 90% |
+| --- | --- | --- | --- | --- | --- | --- |
+| LightGBM accuracy | 70% | 73% | 75% | 82% | 89% | 94% |
+
+LightGBM clearly beats the first three. Its lead over the live Markov model is small and could be chance: the 95% range for the log loss gain is -0.002 to +0.008.
+
+These are well-known players in matches someone chose to chart, so expect lower accuracy on the full tour. `python -m tennis_wp.train` writes the full report to `reports/metrics.json`.
 
 ## What accuracy to expect
 
@@ -51,7 +71,7 @@ reports/            metrics and plots
 web/                demo page
 ```
 
-Planned modules in `src/tennis_wp/`, one job each:
+Modules in `src/tennis_wp/`, one job each (`explain.py` and `api.py` are not built yet):
 
 | File | Milestone | Job |
 | --- | --- | --- |
@@ -61,7 +81,7 @@ Planned modules in `src/tennis_wp/`, one job each:
 | `elo.py` | 2 | Pre-match ratings, overall and by surface |
 | `markov.py` | 2 | Score and serve strength to win probability |
 | `features.py` | 3 | Point-by-point features |
-| `train.py` | 3 | Train, calibrate, evaluate |
+| `train.py` | 3 | Train and compare with baselines |
 | `explain.py` | 4 | SHAP and counterfactuals |
 | `api.py` | 5 | Serve precomputed replays |
 
@@ -106,6 +126,7 @@ Two tables in `data/processed/`, linked by `match_id`. Player names, surface and
 | `score` | Official score, winner's side first |
 | `p1_won` | **Label:** 1 if player 1 won the match |
 | `split` | `train`, `calib` or `test` |
+| `tourney_id`, `match_num` | Key of the official result, used to look up Elo |
 
 ### `points.parquet`: one row per point
 
@@ -132,7 +153,7 @@ By match date, never by random rows. Points from one match are nearly copies of 
 
 | Split | Dates | Verified matches |
 | --- | --- | --- |
-| `train` | to end of 2023 | 5,631 |
+| `train` | to end of 2023 | 5,630 |
 | `calib` | 2024 | 660 |
 | `test` | 2025 onwards | 775 |
 
@@ -144,18 +165,20 @@ All found by profiling the real files:
 2. **Duplicate points** in 11 matches. Drop exact duplicate rows first. Eight matches still have two different versions of the same point; drop those matches.
 3. **Some charts are incomplete.** Never take the winner from the last charted point; take it from the ATP results.
 4. **Some metadata rows are broken:** one repeated `match_id`, one bad date, shifted columns, and 33 blank `Best of` values. 33 matches have no points.
-5. **`Best of` and `Surface` can be wrong.** Prefer the ATP values.
+5. **`Best of` and `Surface` can be wrong.** Take the surface from the ATP file, and `best_of` from the finished score: the ATP value is also wrong for 12 matches.
 6. **Uncharted points:** a first-serve code of `S`, `R`, `P` or `Q` on its own means only the point's winner is known (about 14,700 points). This is not a missed serve.
 7. **Names differ between sources** in accents, hyphens and spaces. Compare a simplified form, not the raw text.
 8. **ATP dates are tournament start dates,** not match dates. Join on the pair of players plus a date window of 3 days before to 21 days after, then prefer the same round.
-9. **A few events use short sets** (Next Gen Finals, first to 4 games). They are kept, but a standard Markov model gets their scores wrong.
+9. **A few events use short sets** (Next Gen Finals, first to 4 games). They are kept, but a standard Markov model gets their scores wrong, so ours has a separate format for them.
+10. **One match was charted twice** under different dates. Keep one copy.
+11. **Tiebreak scores can look like normal ones.** `15-14` in a long tiebreak means 15 points, not one. Always check `is_tiebreak`.
 
 ### Expected results
 
 With these rules, `build_master.py` gives:
 
-- **7,066 matches** whose set scores, rebuilt from the points, exactly equal the official score.
-- **1,225,414 points.**
+- **7,065 matches** whose set scores, rebuilt from the points, exactly equal the official score.
+- **1,225,287 points.**
 - Player 1 wins **52.6%** of matches.
 - In every match, the last point was won by the match winner.
 
@@ -165,13 +188,18 @@ Serve counts were also compared with the Match Charting Project's own totals: se
 
 ## Modelling approach
 
-1. **Elo:** each player's strength before the match, overall and by surface.
-2. **Markov model:** turns the score and each player's chance of winning a serve point into a match probability. It is the baseline, and also a feature.
-3. **LightGBM:** learns from the score, Elo gap, Markov output and running match stats. It is constrained so better serving never lowers your probability.
-4. **Sigmoid calibration:** fitted on `calib` only. It keeps SHAP's log-odds explanations consistent.
-5. **Counterfactuals:** change one raw stat, recompute everything derived from it, predict again. Targets stay inside the player's own historical range.
+1. **Elo** (`elo.py`): each player's strength before the match. The average of an overall rating and one for the surface, both with `K = 32`.
+2. **Markov model** (`markov.py`): turns the score and each player's chance of winning a serve point into a match probability. It knows the different final-set rules. Serve strengths are chosen so that it agrees with Elo at 0-0.
+3. **Features** (`features.py`): the live score, Elo, break points, and first-serve %, first-serve points won and second-serve points won for each player. Each serve stat starts at the pre-match expectation and moves as points are played. The *live Markov* feature uses these live stats.
+4. **LightGBM** (`train.py`): learns from those features. It is constrained so better serving never lowers your probability. The number of trees is chosen on 2022-2023, then the model is refitted on all training years.
+5. **Sigmoid calibration** *(next)*: fitted on `calib` only. It keeps SHAP's log-odds explanations consistent.
+6. **Counterfactuals** *(next)*: change one raw stat, recompute everything derived from it, predict again. Targets stay inside the player's own historical range.
 
 Counterfactuals describe what the **model** estimates with the score held fixed. They do not prove that a change would cause a win.
+
+### How leaks are prevented
+
+`tests/test_no_leaks.py` changes every point from some moment on and checks that no feature up to that moment moves. It also checks that match results never reach pre-match values, and that player history only uses earlier dates.
 
 ## Working rules
 
@@ -188,6 +216,9 @@ Requires [uv](https://docs.astral.sh/uv/).
 uv sync                                  # install dependencies
 uv run python -m tennis_wp.download      # fetch raw data (171 MB, skips existing files)
 uv run python -m tennis_wp.build_master  # build the master dataset
+uv run python -m tennis_wp.elo           # pre-match ratings
+uv run python -m tennis_wp.features      # one row of features per point
+uv run python -m tennis_wp.train         # train, compare with baselines, save the model
 uv run pytest                            # run the tests
 ```
 
