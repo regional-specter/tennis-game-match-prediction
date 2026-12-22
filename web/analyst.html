@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tennis win probability: analyst view</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="viz-root">
+    <header class="top">
+      <div>
+        <h1>Tennis win probability</h1>
+        <p class="sub">Analyst view: every number behind the match story. <a href="/">Back to the match story</a></p>
+      </div>
+      <label class="picker">
+        <span>Match</span>
+        <select id="match-select" aria-label="Choose a match"></select>
+      </label>
+    </header>
+
+    <main>
+      <section class="card match-card">
+        <div class="match-meta">
+          <div>
+            <h2 id="match-title"></h2>
+            <p id="match-info" class="muted"></p>
+          </div>
+          <label class="reveal"><input type="checkbox" id="reveal"> Show result</label>
+        </div>
+
+        <div class="now">
+          <table class="scoreboard" aria-label="Score">
+            <thead><tr id="score-head"></tr></thead>
+            <tbody id="score-body"></tbody>
+          </table>
+          <div class="hero" aria-live="polite">
+            <div class="hero-row"><span class="swatch p1"></span><span id="hero-p1-name"></span><strong id="hero-p1"></strong></div>
+            <div class="hero-row"><span class="swatch p2"></span><span id="hero-p2-name"></span><strong id="hero-p2"></strong></div>
+            <p id="hero-delta" class="muted"></p>
+          </div>
+        </div>
+
+        <div class="chart-wrap">
+          <p class="chart-title" id="chart-title"></p>
+          <svg id="chart" role="img" aria-label="Win probability over the match"></svg>
+          <div id="tooltip" class="tooltip" hidden></div>
+        </div>
+
+        <div class="controls" role="group" aria-label="Replay controls">
+          <button id="first" title="Start (Home)" aria-label="Start">&#x23EE;</button>
+          <button id="prev" title="Previous point (←)" aria-label="Previous point">&#x25C0;</button>
+          <button id="play" class="primary" title="Play or pause (space)">Play</button>
+          <button id="next" title="Next point (→)" aria-label="Next point">&#x25B6;</button>
+          <button id="last" title="End (End)" aria-label="End">&#x23ED;</button>
+          <input type="range" id="slider" min="0" value="0" aria-label="Point in match">
+          <span id="position" class="muted nums"></span>
+          <select id="speed" aria-label="Speed">
+            <option value="700">Slow</option>
+            <option value="300" selected>Normal</option>
+            <option value="80">Fast</option>
+          </select>
+        </div>
+      </section>
+
+      <div class="columns">
+        <section class="card">
+          <h3>What's driving it</h3>
+          <p class="muted small">Start at 50%. Each step adds one piece of information, and they add up to the current chance.</p>
+          <div class="axis-names small muted"><span id="toward-p2"></span><span id="toward-p1"></span></div>
+          <div id="drivers" class="drivers"></div>
+          <details class="shap">
+            <summary>Model inputs (SHAP)</summary>
+            <p class="muted small">The five inputs that moved this prediction most, compared with the model's average point. Shown as approximate percentage points.</p>
+            <ol id="shap"></ol>
+          </details>
+        </section>
+
+        <section class="card">
+          <h3>What would change it</h3>
+          <p class="muted small">If one player had a good day on one stat from this point on, with the score as it is now.</p>
+          <div id="what-if" class="what-if"></div>
+          <p class="muted small note">"Good day" = what the model expects now, plus the gap between this player's usual and 75th-percentile matches. These are model estimates, not guarantees, and they show association, not proven cause.</p>
+        </section>
+      </div>
+
+      <section class="card review" id="review">
+        <h3>Match review: what would have changed the result</h3>
+        <div id="review-body"></div>
+      </section>
+
+      <details class="card table-view" id="table-view">
+        <summary>All points as a table</summary>
+        <div class="table-scroll"><table id="points-table"></table></div>
+      </details>
+    </main>
+
+    <footer class="muted small">
+      Data: <a href="https://github.com/JeffSackmann/tennis_MatchChartingProject">Tennis Abstract Match Charting Project</a> and ATP results compiled by Jeff Sackmann, CC BY-NC-SA 4.0. Non-commercial use only.
+      Replays are 2025-26 matches the model never saw in training.
+    </footer>
+  </div>
+  <script src="analyst.js"></script>
+</body>
+</html>

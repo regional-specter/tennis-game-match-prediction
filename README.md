@@ -3,8 +3,8 @@
 A model that estimates who will win a tennis match after every point, and explains itself:
 
 - **Win probability:** calibrated, so matches given 70% are won about 70% of the time.
-- **Drivers:** the features behind each prediction (SHAP values).
-- **Counterfactuals:** "if first-serve % rose from 58 to 65, win probability would rise by about X points."
+- **Drivers:** what is pushing the probability each way, plus the model's SHAP values.
+- **Counterfactuals:** "if Sinner won 58% of second-serve points from here instead of the expected 50%, his win chance would rise by about 9 points."
 
 **Demo:** replay a historical match and watch the probability and the "what would have changed it" panel update point by point.
 
@@ -15,29 +15,57 @@ A model that estimates who will win a tennis match after every point, and explai
 - [x] **1. Data:** download, clean, build the master dataset
 - [x] **2. Baselines:** Elo and a Markov model
 - [x] **3. Model:** features and LightGBM
-- [ ] **4. Explanations:** calibration, SHAP, counterfactuals *(next)*
-- [ ] **5. API:** FastAPI replay endpoint
-- [ ] **6. Demo page**
+- [x] **4. Explanations:** calibration, SHAP, counterfactuals
+- [x] **5. API:** FastAPI replay endpoint
+- [x] **6. Demo page**
 
-## Results so far
+## Run the demo
 
-Measured on 660 matches from 2024, which training never saw. Every match counts equally. The 2025+ test split has not been looked at.
+```bash
+uv run uvicorn tennis_wp.api:app
+```
+
+Open <http://127.0.0.1:8000>. There are two views:
+
+**Match story** (`/`), for anyone who knows tennis:
+- **The main screen is a low-poly 3D court on a floating island.** The players play out each point with its real rally length and ending: aces, winners, errors into the net or long, double faults.
+- **The court changes with the surface** (clay, grass or hard), and the scoreboard in the scene shows the live score.
+- **Drag to turn the court and scroll to zoom.**
+- **The sidebar tells the story in plain words:**
+  - the score, and the stakes ("Championship point for Sinner")
+  - who is ahead, as a tug-of-war bar and "about 9 in 10"
+  - why, in one sentence
+  - what just happened
+  - a momentum strip
+- **Playback pauses at big moments** with a short card.
+- **A coach report appears at the end:** the match in four sentences, what would have changed it as point counts (e.g. "Win 7 more of Alcaraz's 57 second-serve points"), and the key games to rewatch.
+
+**Analyst view** (`/analyst.html`): the full dashboard with probabilities, drivers, SHAP values, what-ifs and every point as a table.
+
+Links can open a match at a point, e.g. `?match=<id>&point=264`. Add `&autoplay=1` to start playing straight away.
+
+The demo needs the steps under [Setup](#setup) to have been run once.
+
+## Results
+
+**Final test:** 775 matches from 2025-26, scored once after the model was finished (`reports/test_metrics.json`). Every match counts equally.
 
 | Model | Log loss | Brier | Accuracy over all points |
 | --- | --- | --- | --- |
-| Elo only | 0.563 | 0.192 | 69.4% |
-| Score only (equal players) | 0.475 | 0.156 | 77.8% |
-| Elo + Markov | 0.401 | 0.130 | 80.6% |
-| Live Markov (adds in-match serve stats) | 0.391 | 0.127 | 81.4% |
-| **LightGBM** | **0.388** | **0.125** | **81.6%** |
+| Elo only | 0.579 | 0.197 | 70.1% |
+| Score only (equal players) | 0.473 | 0.154 | 78.1% |
+| Elo + Markov | 0.414 | 0.134 | 80.5% |
+| Live Markov (adds in-match serve stats) | 0.400 | 0.128 | 81.4% |
+| **LightGBM, calibrated** | **0.396** | **0.127** | **81.4%** |
 
 | Share of match played | 0% | 10% | 25% | 50% | 75% | 90% |
 | --- | --- | --- | --- | --- | --- | --- |
-| LightGBM accuracy | 70% | 73% | 75% | 82% | 89% | 94% |
+| LightGBM accuracy | 69% | 72% | 74% | 81% | 87% | 92% |
 
-LightGBM clearly beats the first three. Its lead over the live Markov model is small and could be chance: the 95% range for the log loss gain is -0.002 to +0.008.
-
-These are well-known players in matches someone chose to chart, so expect lower accuracy on the full tour. `python -m tennis_wp.train` writes the full report to `reports/metrics.json`.
+- **LightGBM's probabilities are the best**, but only slightly better than the live Markov model's, and their accuracy is equal. Most of the predictive power comes from the Markov and Elo work.
+- **Calibration holds on new data:** in every 10-point band, predicted and actual win rates are within about 3 points.
+- **The 2024 validation results were almost the same** (LightGBM 0.388 log loss, 81.6%; `reports/metrics.json`), so the model generalises rather than fitting one year.
+- **These are well-known players** in matches someone chose to chart, so expect lower accuracy on the full tour.
 
 ## What accuracy to expect
 
@@ -71,7 +99,7 @@ reports/            metrics and plots
 web/                demo page
 ```
 
-Modules in `src/tennis_wp/`, one job each (`explain.py` and `api.py` are not built yet):
+Modules in `src/tennis_wp/`, one job each:
 
 | File | Milestone | Job |
 | --- | --- | --- |
@@ -82,8 +110,12 @@ Modules in `src/tennis_wp/`, one job each (`explain.py` and `api.py` are not bui
 | `markov.py` | 2 | Score and serve strength to win probability |
 | `features.py` | 3 | Point-by-point features |
 | `train.py` | 3 | Train and compare with baselines |
-| `explain.py` | 4 | SHAP and counterfactuals |
-| `api.py` | 5 | Serve precomputed replays |
+| `explain.py` | 4 | Calibration, drivers, SHAP, counterfactuals |
+| `replay.py` | 4 | Precompute every point of the test matches for the demo |
+| `review.py` | 4 | Post-match review: what was needed, turning games |
+| `story.py` | 6 | Plain-language layer: captions, stakes, big moments, coach report |
+| `evaluate.py` | 4 | One-time score on the test split |
+| `api.py` | 5 | Serve replays and the demo page |
 
 `data/` and `models/` are ignored by git. Anyone can rebuild them from the scripts.
 
@@ -192,10 +224,40 @@ Serve counts were also compared with the Match Charting Project's own totals: se
 2. **Markov model** (`markov.py`): turns the score and each player's chance of winning a serve point into a match probability. It knows the different final-set rules. Serve strengths are chosen so that it agrees with Elo at 0-0.
 3. **Features** (`features.py`): the live score, Elo, break points, and first-serve %, first-serve points won and second-serve points won for each player. Each serve stat starts at the pre-match expectation and moves as points are played. The *live Markov* feature uses these live stats.
 4. **LightGBM** (`train.py`): learns from those features. It is constrained so better serving never lowers your probability. The number of trees is chosen on 2022-2023, then the model is refitted on all training years.
-5. **Sigmoid calibration** *(next)*: fitted on `calib` only. It keeps SHAP's log-odds explanations consistent.
-6. **Counterfactuals** *(next)*: change one raw stat, recompute everything derived from it, predict again. Targets stay inside the player's own historical range.
+5. **Sigmoid calibration** (`explain.py`): fitted on the 2024 `calib` matches only. The model was already well calibrated, so it changes little (`a = 1.03`). Being a straight line in log-odds, it keeps SHAP values in proportion.
 
-Counterfactuals describe what the **model** estimates with the score held fixed. They do not prove that a change would cause a win.
+### How the match story is written
+
+`story.py` turns the numbers into sentences using fixed templates, so every sentence can be traced to the data and nothing is made up.
+- **Stakes** (break, set, match and championship points) follow each event's scoring rules: 10-point final-set tiebreaks, no-ad games and short sets. Checked on every replay: the last point of each match is the winner's match point.
+- **Point descriptions** come from the charting notation, decoded in `clean.py`: rally length, how the point ended, the last shot and where an error went. The player who hit a winner won the point, and the player who made an error lost it, in 99.99% of points. The few that disagree are left blank.
+- **Chances in words:** under 55% is "too close to call", then "slightly ahead", "favourite", "big favourite" and "almost there", plus "about N in 10".
+
+The 3D scene (`web/court.js`) uses [three.js](https://threejs.org) 0.170.0, saved in `web/vendor/` (MIT licence; files checked against the published package hashes), so the demo needs no internet connection or build step.
+
+### How the explanations work
+
+**What's driving it.** Starting from 50%, five steps each add one piece of information:
+1. the score, assuming equal players
+2. pre-match strength (Elo)
+3. player 1's serving so far
+4. player 2's serving so far
+5. everything else LightGBM learned, such as breaks of serve
+
+Steps 1-4 come from running the Markov model with more and more information. Step 5 is the gap between the live Markov model and the final calibrated probability. The steps always add up exactly to the prediction. The order matters a little: each step is measured given the ones before it.
+
+**Model inputs (SHAP).** LightGBM's own TreeSHAP values for its 22 inputs, compared with the model's average point. They are shown under the drivers but explain the trees, not the tennis, so the drivers come first: the live Markov input alone carries about 80% of the model's gain.
+
+**What would change it.** For each player and each serve stat, the stat is raised to a "good day" target from this point on. The model then recalculates everything that depends on it: the stat itself, and the live Markov chance built from it.
+- **Target:** what the model expects now, which already accounts for this opponent and surface, plus the gap between the player's median and 75th-percentile matches in earlier charted matches. A player with fewer than 5 such matches gets the tour's gap for that surface, from training matches.
+- **An earlier version** used players' raw best-match numbers as targets. That asked Sinner to win 82% of first-serve points against Alcaraz on clay, which is unrealistic, and claimed +40 points.
+
+These counterfactuals describe what the **model** estimates with the score held fixed. They show association, not proven cause.
+
+**Match review** (`review.py`), for a coach after the match. It shows once the replay ends, or when "Show result" is ticked:
+- **What the loser needed.** The Markov model turns both players' whole-match serve stats into a win chance. Raising one of the loser's stats at a time, with everything else as it was, gives the level that would have made them favourite, and their chance on a good day. This is fair because on the 2025-26 matches, whole-match serve stats pick the winner 91% of the time. When the loser's stats already made them favourite, the review says the match was lost on the big points instead.
+- **Their best moment:** the highest win chance they reached, e.g. Sinner's 99% on championship point in the 2025 Roland Garros final.
+- **The games that cost them most,** measured from their best moment in each game to its end. Whole games rather than single points: at 99%, one lost point costs little, but a lost service game while serving for the match is the story.
 
 ### How leaks are prevented
 
@@ -219,6 +281,9 @@ uv run python -m tennis_wp.build_master  # build the master dataset
 uv run python -m tennis_wp.elo           # pre-match ratings
 uv run python -m tennis_wp.features      # one row of features per point
 uv run python -m tennis_wp.train         # train, compare with baselines, save the model
+uv run python -m tennis_wp.explain       # fit the calibration
+uv run python -m tennis_wp.replay        # precompute the demo replays (about 20 s, 118 MB)
+uv run python -m tennis_wp.evaluate      # the one-time test score (already done)
 uv run pytest                            # run the tests
 ```
 

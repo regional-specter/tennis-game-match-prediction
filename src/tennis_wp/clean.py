@@ -19,6 +19,18 @@ ACE = r"c*[0456]\+?\*"
 
 REGULAR_SCORES = {"0", "15", "30", "40", "AD"}
 
+# Shot letters in the charting notation, grouped into what a fan would call them.
+SHOTS = {
+    "f": "forehand", "b": "backhand", "r": "forehand slice", "s": "backhand slice",
+    "v": "forehand volley", "z": "backhand volley", "o": "smash", "p": "backhand smash",
+    "u": "forehand drop shot", "y": "backhand drop shot", "l": "forehand lob",
+    "m": "backhand lob", "h": "forehand half-volley", "i": "backhand half-volley",
+    "j": "forehand swinging volley", "k": "backhand swinging volley", "t": "trick shot",
+    "q": "shot",
+}  # fmt: skip
+SHOT_LETTERS = "".join(SHOTS)
+ERRORS = {"n": "into the net", "w": "wide", "d": "long", "x": "wide and long", "!": "shanked"}
+
 
 def normalize_name(name: str) -> str:
     """Reduce a name to plain lowercase letters so both sources can be compared."""
@@ -55,6 +67,50 @@ def decode_serve(first: pd.Series, second: pd.Series) -> pd.DataFrame:
             "is_double_fault": double_fault.where(known, pd.NA),
         }
     )
+
+
+def decode_rally(first: pd.Series, second: pd.Series, server_won: pd.Series) -> pd.DataFrame:
+    """How each point was played: rally length, how it ended, and the last shot.
+
+    The serve is shot 1, the return shot 2, and so on, so the last shot was hit by the
+    server when the count is odd. Checked on the raw data: the player who hit a winner
+    won the point, and the player who made an error lost it, in 99.99% of points.
+    """
+    second = second.str.strip()
+    code = second.where(second != "", first.str.strip())
+    charted = ~code.isin(UNCHARTED) & (code != "")
+    body = code.str.replace(r"^c*", "", regex=True)
+    rally_shots = body.str[1:].str.count(f"[{SHOT_LETTERS}]") + 1
+    ending = code.str[-1]
+    fault = code.str.fullmatch(FAULT)
+    double_fault = fault & (second != "")
+
+    end = pd.Series(pd.NA, index=code.index, dtype="string")
+    end[charted & (rally_shots == 1) & (ending == "*")] = "ace"
+    end[charted & (rally_shots == 1) & (ending == "#")] = "service_winner"
+    end[charted & (rally_shots > 1) & (ending == "*")] = "winner"
+    end[charted & (rally_shots > 1) & (ending == "#")] = "forced_error"
+    end[charted & (rally_shots > 1) & (ending == "@")] = "unforced_error"
+    end[double_fault.fillna(False)] = "double_fault"
+
+    letters = body.str.findall(f"[{SHOT_LETTERS}]")
+    last_shot = letters.map(lambda x: SHOTS[x[-1]] if len(x) else pd.NA).astype("string")
+    error = code.str.extract(r"([nwdx!])[#@]?$")[0].map(ERRORS).astype("string")
+    by_server = rally_shots % 2 == 1
+    known = end.notna() & ~end.isin(["double_fault"])
+    out = pd.DataFrame(
+        {
+            "rally_shots": rally_shots.where(charted & ~double_fault.fillna(False)).astype("Int16"),
+            "point_end": end,
+            "last_shot": last_shot.where(end.isin(["winner", "forced_error", "unforced_error"])),
+            "error_type": error.where(end.isin(["forced_error", "unforced_error"])),
+            # The player who hit the last shot: winners win points, errors lose them.
+            "last_hit_by_server": by_server.where(known).astype("boolean"),
+        }
+    )
+    hitter_won = out["point_end"].isin(["ace", "service_winner", "winner"])
+    consistent = (out["last_hit_by_server"] == (server_won == hitter_won)) | ~known
+    return out.where(consistent.fillna(True), pd.NA).astype(out.dtypes.to_dict())
 
 
 def flag_tiebreaks(points: pd.DataFrame) -> pd.Series:
@@ -98,6 +154,8 @@ def clean_points(raw: pd.DataFrame) -> pd.DataFrame:
     out["is_tiebreak"] = flag_tiebreaks(out)
     out = out.join(decode_serve(df["1st"], df["2nd"]))
     out["p1_won_point"] = (df["PtWinner"] == 1).astype("int8")
+    server_won = (df["Svr"] == df["PtWinner"]).reset_index(drop=True)
+    out = out.join(decode_rally(df["1st"], df["2nd"], server_won))
     return out
 
 

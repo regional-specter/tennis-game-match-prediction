@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tennis match story</title>
+  <link rel="stylesheet" href="story.css">
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+  <div class="app">
+    <section class="stage" aria-label="3D view of the court">
+      <canvas id="court"></canvas>
+      <div class="stage-title">
+        <p class="eyebrow" id="stage-event"></p>
+        <h1 id="stage-match">Tennis match story</h1>
+      </div>
+      <div class="moment" id="moment" hidden role="dialog" aria-live="assertive">
+        <p class="moment-kicker">Big moment</p>
+        <p class="moment-title" id="moment-title"></p>
+        <p class="moment-text" id="moment-text"></p>
+        <button id="moment-go" class="primary">Continue <span class="key">Enter</span></button>
+      </div>
+      <p class="hint">Drag to turn the court · scroll to zoom</p>
+    </section>
+
+    <aside class="sidebar">
+      <div class="side-top">
+        <select id="match-select" aria-label="Choose a match"></select>
+        <a id="analyst-link" href="/analyst.html">Analyst view ↗</a>
+      </div>
+
+      <!-- The statement: where the match stands, in one line -->
+      <section class="card statement">
+        <span class="rule"></span>
+        <h2 id="headline">Loading…</h2>
+        <p class="dek" id="why"></p>
+        <p class="stakes" id="stakes" hidden><span class="stakes-dot"></span><span id="stakes-text"></span></p>
+      </section>
+
+      <section class="card">
+        <p class="card-title">Score</p>
+        <table class="tv" aria-label="Score"><tbody id="tv"></tbody></table>
+      </section>
+
+      <section class="card chance">
+        <p class="card-title">Chance of winning</p>
+        <div class="figures">
+          <div class="figure" id="fig-1">
+            <p class="fig-label"><span class="dot p1"></span><span id="fig-name-1"></span></p>
+            <p class="fig-value" id="fig-value-1">–</p>
+            <p class="fig-delta" id="fig-delta-1"></p>
+          </div>
+          <div class="figure" id="fig-2">
+            <p class="fig-label"><span class="dot p2"></span><span id="fig-name-2"></span></p>
+            <p class="fig-value" id="fig-value-2">–</p>
+            <p class="fig-delta" id="fig-delta-2"></p>
+          </div>
+        </div>
+        <svg id="spark" role="img" aria-label="Chance of winning over the match"></svg>
+        <p class="spark-key"><span class="line-key"></span><span id="spark-label"></span><span class="muted" id="odds"></span></p>
+      </section>
+
+      <section class="card controls-card">
+        <div class="controls">
+          <button id="prev" title="Previous point (←)" aria-label="Previous point">&#x25C0;</button>
+          <button id="play" class="primary" title="Play or pause (space)">Play</button>
+          <button id="next" title="Next point (→)" aria-label="Next point">&#x25B6;</button>
+          <select id="speed" aria-label="Speed">
+            <option value="watch">Watch every point</option>
+            <option value="quick">Quicker</option>
+            <option value="skim">Skim (no rallies)</option>
+          </select>
+        </div>
+        <input type="range" id="slider" min="0" value="0" aria-label="Point in match">
+        <div class="row small">
+          <span class="mono muted" id="position"></span>
+          <label class="muted"><input type="checkbox" id="auto-pause" checked> Pause at big moments</label>
+        </div>
+      </section>
+
+      <section class="card">
+        <p class="card-title">Last point</p>
+        <p class="result" id="result">The match is about to start.</p>
+        <p class="event" id="event"></p>
+      </section>
+
+      <section class="card flow-card">
+        <div class="row">
+          <p class="card-title">Match flow</p>
+          <p class="legend small"><span class="dot p1"></span><span id="leg-1"></span><span class="dot p2"></span><span id="leg-2"></span></p>
+        </div>
+        <p class="note">Each column is a game. Dots above the line are points <span id="note-1"></span> won, below are <span id="note-2"></span>'s. Ringed dots were break, set or match points.</p>
+        <div class="flow-wrap">
+          <svg id="flow" role="img" aria-label="Points won in each game"></svg>
+          <div class="tip" id="flow-tip" hidden></div>
+        </div>
+      </section>
+
+      <section class="card stats">
+        <div class="row">
+          <p class="card-title">Match stats so far</p>
+          <p class="stats-head small"><span class="dot p1"></span><span id="st-1"></span><span class="dot p2"></span><span id="st-2"></span></p>
+        </div>
+        <div id="stats-rows"></div>
+      </section>
+
+      <section class="card report" id="report">
+        <div class="row">
+          <p class="card-title">Coach report</p>
+          <label class="small muted"><input type="checkbox" id="reveal"> Show now</label>
+        </div>
+        <div id="report-body"></div>
+      </section>
+
+      <p class="source">
+        <strong>Source:</strong> <a href="https://github.com/JeffSackmann/tennis_MatchChartingProject">Tennis Abstract Match Charting Project</a> and ATP results compiled by Jeff Sackmann, CC BY-NC-SA 4.0 • Non-commercial use only • Chances are model estimates for 2025-26 matches the model never saw in training.
+      </p>
+    </aside>
+  </div>
+  <script type="module" src="story.js"></script>
+</body>
+</html>

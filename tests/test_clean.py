@@ -2,7 +2,13 @@ import pandas as pd
 import pytest
 
 from tennis_wp.build_master import assign_split, join_results, parse_score, rebuild_set_scores
-from tennis_wp.clean import clean_points, clean_results, decode_serve, normalize_name
+from tennis_wp.clean import (
+    clean_points,
+    clean_results,
+    decode_rally,
+    decode_serve,
+    normalize_name,
+)
 
 
 def raw_point(match_id="m", pt=1, gm1=0, gm2=0, pts="0-0", first="4*", second="", winner=1):
@@ -93,3 +99,22 @@ def test_join_uses_round_and_orients_the_label():
     )  # fmt: skip
     row = join_results(charted, results).iloc[0]
     assert (row["p1_won"], row["p1_atp_id"], row["p2_atp_id"]) == (0, 1, 2)
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "server_won", "expected"),
+    [
+        ("4*", "", True, (1, "ace", None, None)),
+        ("6#", "", True, (1, "service_winner", None, None)),
+        ("4n", "6d", False, (None, "double_fault", None, None)),
+        ("4f28f3w@", "", False, (3, "unforced_error", "forehand", "wide")),
+        ("4b27b3*", "", True, (3, "winner", "backhand", None)),
+        ("6f27f1*", "", False, (None, None, None, None)),  # winner by the loser: dropped
+        ("4n", "5f2f1r2n#", True, (4, "forced_error", "forehand slice", "into the net")),
+        ("S", "", True, (None, None, None, None)),
+    ],
+)
+def test_decode_rally(first, second, server_won, expected):
+    row = decode_rally(pd.Series([first]), pd.Series([second]), pd.Series([server_won])).iloc[0]
+    got = tuple(None if pd.isna(row[c]) else row[c] for c in row.index[:4])
+    assert got == expected

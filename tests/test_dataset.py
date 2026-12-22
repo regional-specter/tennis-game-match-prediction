@@ -34,7 +34,8 @@ def test_points_are_consecutive(points):
 
 def test_only_serve_columns_have_nulls(matches, points):
     assert not matches.isna().any().any()
-    nullable = ["first_serve_in", "is_ace", "is_double_fault"]
+    nullable = ["first_serve_in", "is_ace", "is_double_fault", "rally_shots", "point_end"]
+    nullable += ["last_shot", "error_type", "last_hit_by_server"]
     assert not points.drop(columns=nullable).isna().any().any()
 
 
